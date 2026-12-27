@@ -1,0 +1,63 @@
+name: Compile Missing TikZ to R2 SVG
+
+on:
+  workflow_dispatch:
+    inputs:
+      exam_id:
+        description: 'Numeric exam ID (e.g. 1213) — leave empty to scan recent exams'
+        required: false
+        default: ''
+      id_de:
+        description: 'Exam code (e.g. D00574) — optional'
+        required: false
+        default: ''
+      recent_days:
+        description: 'Scan exams updated within N days (when exam_id & id_de are empty)'
+        required: false
+        default: '7'
+      force:
+        description: 'Force recompile even if already in DB (true/false)'
+        required: false
+        default: 'false'
+
+concurrency:
+  group: tikz-compile-${{ github.event.inputs.exam_id || github.event.inputs.id_de || 'recent' }}
+  cancel-in-progress: false
+
+jobs:
+  compile-tikz:
+    runs-on: ubuntu-latest
+    container:
+      image: texlive/texlive:latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Node.js 20
+        run: |
+          if ! command -v node >/dev/null 2>&1; then
+            apt-get update && apt-get install -y curl ca-certificates
+            curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+            apt-get install -y nodejs
+          fi
+          node -v
+
+      - name: Install dependencies
+        run: npm install --omit=dev
+
+      - name: Compile missing TikZ blocks & upload to R2
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          SUPABASE_URL_2: ${{ secrets.SUPABASE_URL_2 }}
+          SUPABASE_KEY_2: ${{ secrets.SUPABASE_KEY_2 }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+          EXAM_ID: ${{ github.event.inputs.exam_id }}
+          ID_DE: ${{ github.event.inputs.id_de }}
+          RECENT_DAYS: ${{ github.event.inputs.recent_days }}
+          FORCE: ${{ github.event.inputs.force }}
+        run: node scripts/compile-tikz-ci.mjs
