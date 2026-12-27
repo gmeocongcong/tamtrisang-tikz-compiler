@@ -201,10 +201,38 @@ function extractTikzBlocksFromText(text) {
   return matches ? matches : [];
 }
 
-function extractTikzBlocksFromExam(exam) {
+async function hydrateNormalizedQuestionsForExam(exam) {
+  const js = exam.de_jsondata && typeof exam.de_jsondata === 'object' ? exam.de_jsondata : {};
+  const list = Array.isArray(js.cau_hois) ? js.cau_hois : (Array.isArray(js.questions) ? js.questions : []);
+  const pointerIds = Array.from(
+    new Set(
+      list
+        .filter((q) => q && typeof q === 'object' && !q.noi_dung && Number(q.cauhoi_id) > 0)
+        .map((q) => Number(q.cauhoi_id))
+    )
+  );
+  if (pointerIds.length === 0) return [];
+
+  const hydrated = [];
+  for (let i = 0; i < pointerIds.length; i += 60) {
+    const chunk = pointerIds.slice(i, i + 60);
+    const res = await sbFetch(
+      SUPABASE_URL,
+      SUPABASE_KEY,
+      `dethi_cauhoi?id=in.(${chunk.join(',')})&select=id,noi_dung,loigiai,lua_chon_A,lua_chon_B,lua_chon_C,lua_chon_D,parsed_content`
+    );
+    if (!res.ok) continue;
+    const rows = await res.json();
+    if (Array.isArray(rows)) hydrated.push(...rows);
+  }
+  return hydrated;
+}
+
+async function extractTikzBlocksFromExam(exam) {
   const found = new Map(); // hash -> { hash, rawCode, codeType }
   const js = exam.de_jsondata && typeof exam.de_jsondata === 'object' ? exam.de_jsondata : {};
-  const lists = [js.cau_hois, js.questions].filter(Array.isArray);
+  const hydrated = await hydrateNormalizedQuestionsForExam(exam);
+  const lists = [js.cau_hois, js.questions, hydrated].filter(Array.isArray);
 
   for (const arr of lists) {
     for (const q of arr) {
@@ -356,7 +384,7 @@ async function main() {
 
   const allBlocksMap = new Map();
   for (const exam of exams) {
-    const blocks = extractTikzBlocksFromExam(exam);
+    const blocks = await extractTikzBlocksFromExam(exam);
     console.log(`  - ${exam.id_de || exam.id}: ${blocks.length} tikzpicture block(s)`);
     for (const b of blocks) {
       if (!allBlocksMap.has(b.hash)) allBlocksMap.set(b.hash, b);
