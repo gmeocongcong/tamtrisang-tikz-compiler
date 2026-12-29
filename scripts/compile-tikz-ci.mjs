@@ -219,7 +219,7 @@ async function hydrateNormalizedQuestionsForExam(exam) {
     const res = await sbFetch(
       SUPABASE_URL,
       SUPABASE_KEY,
-      `dethi_cauhoi?id=in.(${chunk.join(',')})&select=id,noi_dung,loigiai,lua_chon_A,lua_chon_B,lua_chon_C,lua_chon_D,parsed_content`
+      `dethi_cauhoi?id=in.(${chunk.join(',')})&select=id,noi_dung,loigiai,latex,lua_chon_A,lua_chon_B,lua_chon_C,lua_chon_D,parsed_content`
     );
     if (!res.ok) continue;
     const rows = await res.json();
