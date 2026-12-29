@@ -33,14 +33,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Node.js 20
+      - name: Install Node.js 20 & SVG tools
         run: |
+          apt-get update && apt-get install -y curl ca-certificates mupdf-tools poppler-utils
           if ! command -v node >/dev/null 2>&1; then
-            apt-get update && apt-get install -y curl ca-certificates
             curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
             apt-get install -y nodejs
           fi
           node -v
+          which mutool pdftocairo dvisvgm || true
 
       - name: Install dependencies
         run: npm install --omit=dev
