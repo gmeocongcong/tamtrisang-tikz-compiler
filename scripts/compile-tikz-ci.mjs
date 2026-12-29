@@ -241,6 +241,7 @@ async function extractTikzBlocksFromExam(exam) {
         q.noi_dung,
         q.loigiai,
         q.loi_giai,
+        q.latex,
         q.lua_chon_A,
         q.lua_chon_B,
         q.lua_chon_C,
@@ -346,14 +347,23 @@ function compileTikzToSvg(rawCode) {
       throw new Error('pdflatex did not produce main.pdf');
     }
 
-    execFileSync(
-      'dvisvgm',
-      ['--pdf', '--no-fonts', '--exact-bbox', '-o', svgFile, pdfFile],
-      { timeout: 20000, stdio: 'pipe' }
-    );
+    try {
+      execFileSync(
+        'dvisvgm',
+        ['--pdf', '--no-fonts', '--exact-bbox', '-o', svgFile, pdfFile],
+        { timeout: 25000, stdio: 'pipe' }
+      );
+    } catch (dviErr) {
+      console.warn('⚠️ dvisvgm --pdf failed, falling back to pdftocairo -svg:', String(dviErr?.stderr || dviErr?.message || '').slice(0, 160));
+      execFileSync(
+        'pdftocairo',
+        ['-svg', pdfFile, svgFile],
+        { timeout: 25000, stdio: 'pipe' }
+      );
+    }
 
     if (!fs.existsSync(svgFile)) {
-      throw new Error('dvisvgm did not produce out.svg');
+      throw new Error('dvisvgm/pdftocairo did not produce out.svg');
     }
 
     return fs.readFileSync(svgFile, 'utf8');
@@ -475,6 +485,9 @@ async function main() {
 
   console.log('=====================================================');
   console.log(`🎉 DONE! Compiled/Synced: ${compiledOk} | Failed: ${failed}`);
+  if (failed > 0 && compiledOk === 0) {
+    process.exit(1);
+  }
 }
 
 main().catch((err) => {
